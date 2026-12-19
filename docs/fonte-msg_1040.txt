@@ -1,0 +1,62 @@
+Excelente estrutura! O método LVO (Lucro, Vendas e Operacional) é muito claro e fácil para o dono de restaurante entender na hora — especialmente porque você quer transformar isso em um link interativo que já devolve uma nota de 0 a 10 em cada pilar.
+A lógica matemática é a mais simples e funcional possível: 5 perguntas por pilar, cada uma valendo 2 pontos (Sim = 2 pontos | Não = 0 pontos). Se quiser ser ainda mais preciso, pode usar um meio-termo (Sim, com certeza absoluta = 2 pontos | Mais ou menos / estimo = 1 ponto | Não = 0 pontos). No final, soma os pontos daquele pilar e você tem a nota de 0 a 10.
+Abaixo está o diagnóstico completo com as 5 perguntas de cada setor (incluindo todas as que você pediu e completando com as que mais impactam um restaurante) e, logo depois, o passo a passo de como montar isso no link.
+1. Pilar Lucro (Financeiro & Margem)
+Objetivo: medir se o dono tem controle real do dinheiro que sobra ou se opera no "achismo".
+1. Lucro Líquido Real: Você sabe com certeza absoluta qual é o seu lucro líquido atual (o que sobra limpo após pagar todas as contas, impostos e retiradas)?
+• Se Sim: Qual é a % ou valor?
+2. CMV (Custo de Mercadoria Vendida): Você sabe com certeza absoluta qual é o seu CMV atual?
+• Se Sim: Qual é a % atual?
+3. Ficha Técnica e Precificação: Todos os pratos e bebidas do seu cardápio possuem ficha técnica atualizada com a margem de lucro real definida?
+• Se Sim: Quando foi a última vez que você atualizou os preços dos insumos?
+4. DRE e Fluxo de Caixa (Separação PF/PJ): Você fecha o seu DRE (Demonstrativo de Resultado) todo mês e mantém as contas pessoais 100% separadas das contas do restaurante?
+• Se Sim: Você analisa o fechamento até qual dia do mês seguinte?
+5. Ponto de Equilíbrio e Despesas Fixas: Você sabe exatamente quanto o restaurante precisa faturar no mês apenas para pagar as contas (ponto de equilíbrio) e qual o peso da folha de pagamento + custos fixos?
+• Se Sim: Qual é o valor do seu ponto de equilíbrio?
+2. Pilar Vendas (Comercial & Marketing)
+Objetivo: medir se o restaurante atrai clientes de forma previsível e faz o cliente gastar mais.
+1. Ticket Médio: Você sabe exatamente qual é o seu ticket médio atual (por mesa/cliente no salão e no delivery)?
+• Se Sim: Qual é o valor?
+2. Novos Clientes vs. Recorrentes: Você sabe quantos clientes novos entram por mês e quantos são clientes recorrentes (que voltam)?
+• Se Sim: Qual a proporção ou número aproximado?
+3. Engenharia de Cardápio (Curva ABC): Você sabe quais são os 5 pratos mais vendidos (maior volume) e quais são os 5 que deixam mais dinheiro no caixa (maior margem)?
+• Se Sim: Quais são os seus carros-chefe?
+4. Venda Sugestiva / Upsell: Sua equipe de atendimento é treinada e estimulada a oferecer adicionais, bebidas, entradas ou sobremesas para aumentar o pedido?
+• Se Sim: Você mede quem vende mais?
+5. Previsibilidade de Aquisição (Canais e Marketing): Você tem ações contínuas e previsíveis para atrair clientes (Instagram, tráfego pago, Google Meu Negócio, base de WhatsApp) e sabe de onde vem a maioria dos seus pedidos?
+• Se Sim: Qual canal mais traz clientes hoje?
+3. Pilar Operacional (Processos & Equipe)
+Objetivo: medir se o restaurante funciona com padrão e qualidade mesmo sem o dono estar em cima.
+1. Produtividade / Faturamento por Pessoa: Você sabe qual é o faturamento por pessoa (colaborador) na sua operação?
+• Se Sim: Qual é o valor médio atual?
+2. Processos e POPs: Você tem checklists diários (abertura/fechamento), listas de produção e manuais de POP (Procedimento Operacional Padrão) bem definidos e em uso pela equipe?
+• Se Sim: A equipe segue esses checklists todos os dias sem precisar de cobrança?
+3. Rituais de Engajamento e Treinamento: Você tem alinhamentos semanais, rituais de engajamento (ex: briefing pré-turno) e treinamentos constantes para o time?
+• Se Sim: Com que frequência acontecem?
+4. Controle de Estoque e Desperdício: Você faz inventário (contagem de estoque) periódico e controla as perdas e desperdícios da cozinha?
+• Se Sim: Qual a frequência da contagem (semanal, quinzenal, mensal)?
+5. Padrão de Tempo e Experiência (SLA): Você monitora e tem metas claras para o tempo de saída dos pratos da cozinha/bar e para o índice de reclamações/avaliações dos clientes (Google, iFood, etc.)?
+• Se Sim: Qual o seu tempo médio de espera hoje?
+Passo a passo para montar esse sistema no link
+Para o restaurante responder pelo link e o sistema já calcular a nota de 0 a 10 automaticamente, siga esta lógica:
+1. Escolha a ferramenta certa:
+• Mais simples e profissional (recomendado): Typeform, Tally.so (gratuito e muito bom para lógica condicional) ou Respondi. Eles permitem criar a regra de "se responder Sim, abre o campo para digitar o número; se responder Não, pula para a próxima".
+• 100% gratuito e clássico: Google Forms (usando seções para o "Se Sim, qual?" e conectando no Google Planilhas para somar as notas).
+2. Configure a lógica de pontuação (Scoring):
+• Crie 3 variáveis de pontuação separadas: Nota_Lucro, Nota_Vendas e Nota_Operacional (todas começam em 0).
+• Em cada uma das 5 perguntas do bloco correspondente:
+• Resposta "Sim" (com certeza absoluta): soma +2 na variável do pilar.
+• Resposta "Não": soma 0 na variável do pilar.
+• (Opcional: se quiser dar opção "Mais ou menos / Estimo", soma +1).
+3. Configure a pergunta condicional ("Se Sim, quanto?"):
+• Logo abaixo de cada pergunta de Sim/Não, crie uma pergunta de Resposta Curta (ex: "Qual é o seu CMV atual?").
+• Coloque a regra lógica: Mostrar esta pergunta apenas se a resposta anterior for igual a "Sim". Assim, quem responde "Não" nem vê o campo e avança direto.
+4. Monte a tela final com o diagnóstico:
+• Configure a página final para exibir as três notas juntas:
+• Seu Lucro: [Nota_Lucro] / 10
+• Suas Vendas: [Nota_Vendas] / 10
+• Seu Operacional: [Nota_Operacional] / 10
+• Você ainda pode colocar uma régua de interpretação simples na tela final para gerar impacto:
+• 0 a 4 (Crítico): Operando no escuro, alto risco de prejuízo invisível.
+• 5 a 7 (Alerta): Tem alguma noção, mas ainda deixa muito dinheiro na mesa por falta de padrão.
+• 8 a 10 (Saudável): Gestão previsível e pronta para escalar.

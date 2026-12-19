@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Diagnóstico Método LVO — Lucro, Vendas e Operacional</title>
+  <meta name="description" content="Responda 15 perguntas e veja seu triângulo de Lucro, Vendas e Operacional.">
+  <meta property="og:title" content="Diagnóstico Método LVO — Lucro, Vendas e Operacional">
+  <meta property="og:description" content="Responda 15 perguntas e veja seu triângulo de Lucro, Vendas e Operacional.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#743724">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 4 29 27H3z' fill='%23F28C28' stroke='%23743724' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <!-- Início -->
+    <section id="tela-inicio" class="tela" aria-labelledby="titulo-inicio">
+      <svg class="mini" viewBox="0 0 360 316" aria-hidden="true" focusable="false">
+        <polygon class="tri-externo" points="180,68 298,272.38 62,272.38"/>
+        <line class="tri-guia" x1="180" y1="68" x2="180" y2="204.25"/>
+        <line class="tri-guia" x1="298" y1="272.38" x2="180" y2="204.25"/>
+        <line class="tri-guia" x1="62" y1="272.38" x2="180" y2="204.25"/>
+        <polygon class="tri-interno" points="180,149.75 203.6,217.88 97.4,251.94"/>
+        <circle cx="180" cy="204.25" r="8" class="anel"/>
+        <circle cx="180" cy="204.25" r="3.5" class="ponto-centro"/>
+        <circle cx="180" cy="149.75" r="7" fill="#FEA934" class="marcador"/>
+        <circle cx="203.6" cy="217.88" r="7" fill="#A6E85A" class="marcador"/>
+        <circle cx="97.4" cy="251.94" r="7" fill="#D6D0CB" class="marcador"/>
+        <circle cx="180" cy="18" r="13" fill="#FEA934"/>
+        <circle cx="341.3" cy="297.38" r="13" fill="#A6E85A"/>
+        <circle cx="18.7" cy="297.38" r="13" fill="#D6D0CB"/>
+        <g class="letra" text-anchor="middle" font-size="15" font-weight="800" fill="#2B1208">
+          <text x="180" y="23.25">L</text>
+          <text x="341.3" y="302.63">V</text>
+          <text x="18.7" y="302.63">O</text>
+        </g>
+      </svg>
+      <h1 id="titulo-inicio" tabindex="-1">Diagnóstico Método LVO — <span class="quebra">Lucro, Vendas e Operacional</span></h1>
+      <p class="lead">15 perguntas, 5 por pilar. Sim = 2 · Mais ou menos / Estimo = 1 · Não = 0. Cada pilar vai de 0 a 10.</p>
+      <form id="form-inicio" class="acoes">
+        <label class="campo-rotulo" for="restaurante">Nome do restaurante (opcional)</label>
+        <input id="restaurante" class="campo" type="text" maxlength="60" autocomplete="organization" enterkeyhint="go">
+        <button type="submit" class="btn primario">Iniciar diagnóstico</button>
+        <button type="button" id="btn-continuar" class="btn secundario" hidden>
+          <span>Continuar de onde parei</span>
+          <small id="continuar-info"></small>
+        </button>
+      </form>
+      <p class="rodape">Método LVO · Giovani Prass</p>
+    </section>
+
+    <!-- Pergunta -->
+    <section id="tela-pergunta" class="tela" aria-label="Pergunta do diagnóstico" hidden>
+      <header class="topo">
+        <div class="topo-linha"><span id="p-pilar"></span><span id="p-contagem"></span></div>
+        <div id="p-barra" class="barra" role="progressbar" aria-label="Progresso do diagnóstico" aria-valuemin="1" aria-valuemax="15"></div>
+      </header>
+      <form id="form-pergunta" class="pergunta-form" novalidate>
+        <fieldset class="cartao" aria-labelledby="p-texto">
+          <p id="p-subtitulo" class="kicker"></p>
+          <p id="p-objetivo" class="objetivo" hidden></p>
+          <p id="p-titulo" class="titulo-curto"></p>
+          <h2 id="p-texto" class="pergunta" tabindex="-1"></h2>
+          <div id="p-opcoes" class="opcoes"></div>
+          <div id="p-extra" class="extra" hidden>
+            <label id="p-seSim" class="campo-rotulo escuro" for="p-complemento"></label>
+            <input id="p-complemento" class="campo" type="text" maxlength="120" placeholder="Opcional" enterkeyhint="next" autocomplete="off">
+          </div>
+        </fieldset>
+        <div class="barra-nav">
+          <button type="button" id="btn-voltar" class="btn secundario">← Voltar</button>
+          <button type="submit" id="btn-avancar" class="btn primario">Avançar →</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Resultado -->
+    <section id="tela-resultado" class="tela" aria-labelledby="titulo-resultado" hidden>
+      <h1 id="titulo-resultado" tabindex="-1">Seu Diagnóstico LVO</h1>
+      <p id="r-restaurante" class="restaurante" hidden></p>
+      <div class="r-grid">
+        <div class="r-svg">
+          <figure class="cartao-triangulo">
+            <div id="r-triangulo"></div>
+            <figcaption>0 fica na ponta (junto da letra) · 10 fica no centro (Equilíbrio Ideal)</figcaption>
+          </figure>
+          <p id="r-equilibrio" class="faixa-equilibrio" hidden>Equilíbrio Ideal: os três pilares chegaram ao centro.</p>
+        </div>
+        <div class="r-info">
+          <div id="r-notas" class="notas"></div>
+          <div id="r-regua" class="regua"></div>
+          <div id="r-complementos" class="complementos" hidden></div>
+          <div class="acoes">
+            <button type="button" id="btn-compartilhar" class="btn primario">Compartilhar resultado</button>
+            <div id="r-copia" class="copia" hidden>
+              <p>Copie o texto abaixo e cole no WhatsApp.</p>
+              <textarea id="r-copia-texto" readonly rows="8"></textarea>
+            </div>
+            <button type="button" id="btn-refazer" class="btn secundario">Refazer diagnóstico</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
