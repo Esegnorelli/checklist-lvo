@@ -4,7 +4,9 @@ import {
   calcularNotas, faixaDaNota, progresso, pedeComplemento, pendencia, resumoComplementos,
   lerReais, formatarValor, errosOperacao, operacaoCompleta, resumoOperacao,
   textoCompartilhar, estadoInicial, normalizarEstado, layoutTriangulo,
+  ehUuid, formatarDataHoraBRT, textoWhatsAppCurto, listaRespostas,
 } from './lvo.js';
+import { carregarJsPdf, gerarDiagnosticoPdf, baixarPdf } from './pdf.js';
 
 const CHAVE = 'lvo:v1';
 const ULTIMA = PERGUNTAS.length - 1;
@@ -34,7 +36,11 @@ try {
 }
 if (estado.tela !== 'resultado') estado.tela = 'inicio'; // reabrir no Início, com "Continuar"
 
+let modoLeitura = false;
+let envioEmCurso = null;
+
 function salvar() {
+  if (modoLeitura) return;
   try {
     localStorage.setItem(CHAVE, JSON.stringify(estado));
   } catch {
@@ -59,6 +65,17 @@ function mostrar(tela, foco = true) {
     window.scrollTo(0, 0);
     $(focos[tela]).focus({ preventScroll: true });
   }
+}
+
+function mostrarInicioComAviso(mensagem) {
+  estado.tela = 'inicio';
+  for (const [nome, el] of Object.entries(telas)) el.hidden = nome !== 'inicio';
+  renderInicio();
+  const aviso = $('aviso-link');
+  aviso.hidden = false;
+  aviso.textContent = mensagem;
+  window.scrollTo(0, 0);
+  $('titulo-inicio').focus({ preventScroll: true });
 }
 
 // ---------- Início ----------
@@ -268,6 +285,87 @@ function cartaoNota(pilar, nota) {
   return card;
 }
 
+function mostrarBadge(tipo) {
+  const el = $('r-status');
+  if (modoLeitura) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  const textos = { salvando: 'Salvando...', salvo: 'Salvo no histórico', offline: 'Não salvo (sem conexão)' };
+  el.hidden = false;
+  el.textContent = textos[tipo] || '';
+}
+
+function atualizarData() {
+  const el = $('r-data');
+  const texto = estado.salvoEm ? formatarDataHoraBRT(estado.salvoEm) : '';
+  el.textContent = texto;
+  el.hidden = !texto;
+}
+
+async function garantirSalvo() {
+  if (modoLeitura) return;
+  if (estado.diagnosticoId) {
+    mostrarBadge('salvo');
+    atualizarData();
+    return;
+  }
+  if (envioEmCurso) return envioEmCurso;
+  mostrarBadge('salvando');
+  envioEmCurso = (async () => {
+    try {
+      const res = await fetch('/api/diagnosticos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          restaurante: estado.restaurante,
+          operacao: estado.operacao,
+          respostas: estado.respostas,
+          complementos: estado.complementos,
+        }),
+      });
+      if (!res.ok) throw new Error('falha');
+      const dados = await res.json();
+      if (!ehUuid(dados.id)) throw new Error('falha');
+      estado.diagnosticoId = dados.id.toLowerCase();
+      estado.salvoEm = typeof dados.created_at === 'string' ? dados.created_at : null;
+      salvar();
+      mostrarBadge('salvo');
+      atualizarData();
+    } catch {
+      mostrarBadge('offline');
+    } finally {
+      envioEmCurso = null;
+    }
+  })();
+  return envioEmCurso;
+}
+
+function renderRespostasLeitura() {
+  const caixa = $('r-respostas');
+  if (!modoLeitura) {
+    caixa.hidden = true;
+    caixa.replaceChildren();
+    return;
+  }
+  const grupos = listaRespostas(estado.respostas, estado.complementos);
+  caixa.hidden = false;
+  caixa.replaceChildren(h('h2', 'sec-titulo', 'Respostas'), ...grupos.map((grupo) => {
+    const dl = h('dl');
+    for (const item of grupo.itens) {
+      const dt = h('dt');
+      dt.append(h('strong', undefined, item.titulo));
+      const partes = [item.rotulo];
+      if (item.complemento) partes.push(item.complemento);
+      dl.append(dt, h('dd', undefined, partes.join(' — ')));
+    }
+    const bloco = h('section');
+    bloco.append(h('h3', undefined, grupo.nome), dl);
+    return bloco;
+  }));
+}
+
 function renderResultado() {
   const notas = calcularNotas(estado.respostas);
   const layout = layoutTriangulo(notas);
@@ -275,6 +373,7 @@ function renderResultado() {
 
   $('r-restaurante').textContent = nome;
   $('r-restaurante').hidden = !nome;
+  atualizarData();
   $('r-triangulo').innerHTML = svgTriangulo(layout, notas);
   $('r-equilibrio').hidden = !layout.equilibrio;
   $('r-notas').replaceChildren(...PILARES.map((p) => cartaoNota(p, notas[p.id])));
@@ -310,10 +409,16 @@ function renderResultado() {
     return bloco;
   }));
 
+  renderRespostasLeitura();
+  $('btn-refazer').hidden = modoLeitura;
+  $('btn-fazer-o-meu').hidden = !modoLeitura;
   $('r-copia').hidden = true;
+  $('abrir-pdf').hidden = true;
+  if (modoLeitura) mostrarBadge('');
+  else garantirSalvo();
 }
 
-// ---------- Compartilhar e refazer ----------
+// ---------- Compartilhar, PDF e refazer ----------
 
 let temporizadorToast;
 function aviso(mensagem) {
@@ -328,13 +433,21 @@ function aviso(mensagem) {
 }
 
 $('btn-compartilhar').addEventListener('click', async () => {
-  const texto = textoCompartilhar({
-    restaurante: estado.restaurante,
-    operacao: estado.operacao,
-    respostas: estado.respostas,
-    complementos: estado.complementos,
-    url: location.origin + location.pathname,
-  });
+  const id = estado.diagnosticoId;
+  const texto = id
+    ? textoWhatsAppCurto({
+      restaurante: estado.restaurante,
+      operacao: estado.operacao,
+      respostas: estado.respostas,
+      url: `https://metodolvo.com/?r=${id}`,
+    })
+    : textoCompartilhar({
+      restaurante: estado.restaurante,
+      operacao: estado.operacao,
+      respostas: estado.respostas,
+      complementos: estado.complementos,
+      url: location.origin + location.pathname,
+    });
   if (navigator.share) {
     try {
       await navigator.share({ title: 'Diagnóstico Método LVO', text: texto });
@@ -355,10 +468,83 @@ $('btn-compartilhar').addEventListener('click', async () => {
   }
 });
 
+$('btn-pdf').addEventListener('click', async () => {
+  const botao = $('btn-pdf');
+  const rotulo = botao.textContent;
+  botao.disabled = true;
+  botao.textContent = 'Gerando PDF...';
+  try {
+    const jsPDF = await carregarJsPdf();
+    const { doc, nome } = await gerarDiagnosticoPdf(jsPDF, {
+      restaurante: estado.restaurante,
+      operacao: estado.operacao,
+      respostas: estado.respostas,
+      complementos: estado.complementos,
+      salvoEm: estado.salvoEm,
+    });
+    const resultado = baixarPdf(doc, nome);
+    if (resultado.ios && !resultado.abriu) {
+      const link = $('abrir-pdf');
+      link.href = resultado.url;
+      link.download = nome;
+      link.hidden = false;
+    }
+  } catch {
+    aviso('Não foi possível gerar o PDF.');
+  } finally {
+    botao.disabled = false;
+    botao.textContent = rotulo;
+  }
+});
+
 $('btn-refazer').addEventListener('click', () => {
   if (!confirm('Apagar as respostas e começar de novo?')) return;
   estado = { ...estadoInicial(), restaurante: estado.restaurante, operacao: estado.operacao };
   mostrar('inicio');
 });
 
-mostrar(estado.tela, false);
+$('btn-fazer-o-meu').addEventListener('click', () => {
+  location.assign('/');
+});
+
+function estadoDoRegistro(registro, id) {
+  return {
+    ...estadoInicial(),
+    tela: 'resultado',
+    restaurante: typeof registro.restaurante === 'string' ? registro.restaurante : '',
+    operacao: registro.operacao && typeof registro.operacao === 'object' ? registro.operacao : {},
+    respostas: registro.respostas && typeof registro.respostas === 'object' ? registro.respostas : {},
+    complementos: registro.complementos && typeof registro.complementos === 'object' ? registro.complementos : {},
+    diagnosticoId: id,
+    salvoEm: typeof registro.created_at === 'string' ? registro.created_at : null,
+  };
+}
+
+async function iniciar() {
+  const r = new URLSearchParams(location.search).get('r');
+  if (r === null) {
+    mostrar(estado.tela, false);
+    return;
+  }
+  if (!ehUuid(r)) {
+    mostrarInicioComAviso('Este link de diagnóstico não é válido.');
+    return;
+  }
+  const id = r.toLowerCase();
+  try {
+    const res = await fetch(`/api/diagnosticos?id=${id}`);
+    if (res.status === 404 || res.status === 400) {
+      mostrarInicioComAviso('Não encontramos este diagnóstico.');
+      return;
+    }
+    if (!res.ok) throw new Error('falha');
+    const registro = await res.json();
+    modoLeitura = true;
+    estado = estadoDoRegistro(registro, id);
+    mostrar('resultado', true);
+  } catch {
+    mostrarInicioComAviso('Não foi possível abrir este diagnóstico agora.');
+  }
+}
+
+iniciar();

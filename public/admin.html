@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Histórico — Diagnóstico Método LVO</title>
+  <meta name="theme-color" content="#743724">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <script type="module" src="admin.js"></script>
+</head>
+<body class="admin">
+  <main class="admin-main">
+    <h1>Histórico</h1>
+    <p class="admin-lead">Diagnósticos salvos do Método LVO.</p>
+
+    <form id="form-senha" class="admin-cartao">
+      <label class="campo-rotulo escuro" for="senha">Senha</label>
+      <input id="senha" class="campo" type="password" autocomplete="current-password" required>
+      <p id="erro" class="admin-erro" role="alert"></p>
+      <button type="submit" class="btn primario">Entrar</button>
+    </form>
+
+    <div id="painel" hidden>
+      <div class="admin-barra">
+        <label class="campo-rotulo" for="filtro">Filtrar por restaurante</label>
+        <input id="filtro" class="campo" type="search" autocomplete="off">
+        <button type="button" id="btn-sair" class="btn secundario">Sair</button>
+      </div>
+      <p id="vazio" class="admin-vazio" hidden>Nenhum diagnóstico encontrado.</p>
+      <div class="admin-tabela-wrap">
+        <table class="admin-tabela">
+          <thead>
+            <tr>
+              <th>Data/hora</th>
+              <th>Restaurante</th>
+              <th>Faturamento do último mês</th>
+              <th>L</th>
+              <th>V</th>
+              <th>O</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="lista"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

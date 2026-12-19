@@ -1,5 +1,27 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "functions": {
+    "api/diagnosticos.js": { "includeFiles": "public/lvo.js" },
+    "api/admin/diagnosticos.js": { "includeFiles": "public/lvo.js" }
+  },
+  "rewrites": [
+    { "source": "/historico", "destination": "/admin.html" },
+    { "source": "/historico/", "destination": "/admin.html" }
+  ],
+  "headers": [
+    {
+      "source": "/historico",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/historico/",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/admin.html",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    }
+  ]
 }

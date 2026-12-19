@@ -7,6 +7,8 @@ import {
   lerReais, formatarValor, lerPessoas, errosOperacao, operacaoCompleta, resumoOperacao,
   resumoComplementos, textoCompartilhar, estadoInicial, normalizarEstado,
   pontoNaMediana, layoutTriangulo,
+  ehUuid, slugRestaurante, nomeArquivoPdf, rotuloResposta, listaRespostas,
+  formatarDataHoraBRT, textoWhatsAppCurto,
 } from '../public/lvo.js';
 
 const FONTE = readFileSync(new URL('../docs/fonte-msg_1040.txt', import.meta.url), 'utf8');
@@ -480,11 +482,12 @@ test('textoCompartilhar com operacao: bloco depois das notas e antes dos complem
 
 test('estadoInicial devolve sempre um objeto novo', () => {
   const a = estadoInicial();
-  assert.deepEqual(a, { v: 1, tela: 'inicio', restaurante: '', operacao: {}, indice: 0, respostas: {}, complementos: {} });
+  assert.deepEqual(a, { v: 1, tela: 'inicio', restaurante: '', operacao: {}, indice: 0, respostas: {}, complementos: {}, diagnosticoId: null, salvoEm: null });
   a.respostas.L1 = 'sim';
   a.operacao.pessoas = '6';
   assert.deepEqual(estadoInicial().respostas, {});
   assert.deepEqual(estadoInicial().operacao, {});
+  assert.equal(estadoInicial().diagnosticoId, null);
 });
 
 test('normalizarEstado: entradas inválidas viram estado inicial', () => {
@@ -526,6 +529,7 @@ test('normalizarEstado: estado válido passa sem alteração, em qualquer tela',
   const valido = {
     v: 1, tela: 'pergunta', restaurante: 'Cantina', operacao: { fatUltimo: '52.000', pessoas: '6' },
     indice: 4, respostas: { L1: 'sim', L2: 'parcial' }, complementos: { L1: '12%' },
+    diagnosticoId: null, salvoEm: null,
   };
   for (const tela of ['pergunta', 'dados', 'transicao']) {
     const estado = { ...valido, tela };
@@ -535,7 +539,7 @@ test('normalizarEstado: estado válido passa sem alteração, em qualquer tela',
 
 test('normalizarEstado: estado salvo pela v1 (sem operacao) continua abrindo', () => {
   const v1 = { v: 1, tela: 'pergunta', restaurante: 'Cantina', indice: 7, respostas: { L1: 'sim', L2: 'sim', L3: 'parcial' }, complementos: { L3: 'há 2 meses' } };
-  assert.deepEqual(normalizarEstado(JSON.parse(JSON.stringify(v1))), { ...v1, operacao: {} });
+  assert.deepEqual(normalizarEstado(JSON.parse(JSON.stringify(v1))), { ...v1, operacao: {}, diagnosticoId: null, salvoEm: null });
 
   // resultado da v1: 15 respostas, "parcial" sem complemento e sem operacao
   const resultado = { v: 1, tela: 'resultado', restaurante: 'Cantina', indice: 14, respostas: respostasLVO(), complementos: {} };
@@ -543,6 +547,8 @@ test('normalizarEstado: estado salvo pela v1 (sem operacao) continua abrindo', (
   assert.equal(n.tela, 'resultado');
   assert.deepEqual(n.operacao, {});
   assert.deepEqual(n.respostas, respostasLVO());
+  assert.equal(n.diagnosticoId, null);
+  assert.equal(n.salvoEm, null);
 });
 
 test('normalizarEstado: operacao só com ids conhecidos, strings não vazias, até 16 caracteres', () => {
@@ -554,4 +560,114 @@ test('normalizarEstado: operacao só com ids conhecidos, strings não vazias, at
   for (const operacao of ['texto', null, 7, undefined]) assert.deepEqual(normalizarEstado({ v: 1, operacao }).operacao, {}, String(operacao));
   assert.equal(normalizarEstado({ v: 1, tela: 'dados' }).tela, 'dados');
   assert.equal(normalizarEstado({ v: 1, tela: 'transicao' }).tela, 'transicao');
+});
+
+// ---------- v3: histórico, link, PDF e WhatsApp ----------
+
+const UUID = '3f1c0a6e-2b7d-4c1a-9e55-0a1b2c3d4e5f';
+
+test('ehUuid: aceita UUID v1–v5 com hífens, inclusive maiúsculas, e rejeita lixo', () => {
+  assert.equal(ehUuid(UUID), true);
+  assert.equal(ehUuid(UUID.toUpperCase()), true);
+  for (const v of ['abc', '3f1c0a6e2b7d4c1a9e550a1b2c3d4e5f', '', null, 12, '3f1c0a6e-2b7d-6c1a-9e55-0a1b2c3d4e5f', '3f1c0a6e-2b7d-4c1a-7e55-0a1b2c3d4e5f']) {
+    assert.equal(ehUuid(v), false, String(v));
+  }
+});
+
+test('normalizarEstado: diagnosticoId válido fica em minúsculas; inválido vira null', () => {
+  const n = normalizarEstado({ v: 1, diagnosticoId: UUID.toUpperCase(), salvoEm: '2026-12-19T18:40:00.000Z' });
+  assert.equal(n.diagnosticoId, UUID);
+  assert.equal(n.salvoEm, '2026-12-19T18:40:00.000Z');
+
+  for (const diagnosticoId of ['abc', 7, '3f1c0a6e2b7d4c1a9e550a1b2c3d4e5f']) {
+    assert.equal(normalizarEstado({ v: 1, diagnosticoId, salvoEm: '2026-12-19T18:40:00.000Z' }).diagnosticoId, null, String(diagnosticoId));
+  }
+});
+
+test('normalizarEstado: salvoEm inválido vira null; sem diagnosticoId, salvoEm também some', () => {
+  assert.equal(normalizarEstado({ v: 1, diagnosticoId: UUID, salvoEm: 'não é data' }).salvoEm, null);
+  assert.equal(normalizarEstado({ v: 1, diagnosticoId: UUID, salvoEm: 123 }).salvoEm, null);
+  const semId = normalizarEstado({ v: 1, salvoEm: '2026-12-19T18:40:00.000Z' });
+  assert.equal(semId.diagnosticoId, null);
+  assert.equal(semId.salvoEm, null);
+});
+
+test('slugRestaurante e nomeArquivoPdf: acentos, símbolos e vazio', () => {
+  const casos = [
+    ['Cantina da Nona', 'cantina-da-nona', 'diagnostico-lvo-cantina-da-nona.pdf'],
+    ['  Açaí & Cia  ', 'acai-cia', 'diagnostico-lvo-acai-cia.pdf'],
+    ['', 'restaurante', 'diagnostico-lvo-restaurante.pdf'],
+    ['!!!', 'restaurante', 'diagnostico-lvo-restaurante.pdf'],
+  ];
+  for (const [entrada, slug, arquivo] of casos) {
+    assert.equal(slugRestaurante(entrada), slug, entrada);
+    assert.equal(nomeArquivoPdf(entrada), arquivo, entrada);
+  }
+  assert.equal(slugRestaurante('a'.repeat(50)).length, 40);
+});
+
+test('textoWhatsAppCurto: texto exato, sem restaurante a linha some, URL com ?r=', () => {
+  const url = `https://metodolvo.com/?r=${UUID}`;
+  const texto = textoWhatsAppCurto({
+    restaurante: '  Cantina da Nona ',
+    operacao: OPERACAO_OK,
+    respostas: respostasLVO(),
+    url,
+  });
+  assert.equal(texto, [
+    '*Diagnóstico Método LVO*',
+    'Restaurante: Cantina da Nona',
+    '',
+    'Lucro: 7/10 (Alerta)',
+    'Vendas: 8/10 (Saudável)',
+    'Operacional: 3/10 (Crítico)',
+    '',
+    'Faturamento do último mês: R$ 52.000',
+    'Pessoas: 6',
+    'Marketing: R$ 1.500',
+    '',
+    `Ver o diagnóstico: ${url}`,
+  ].join('\n'));
+
+  const semNome = textoWhatsAppCurto({ restaurante: '   ', operacao: OPERACAO_OK, respostas: respostasLVO(), url });
+  assert.ok(!semNome.split('\n').some((l) => l.startsWith('Restaurante:')));
+  assert.equal(semNome.split('\n').at(-1), `Ver o diagnóstico: ${url}`);
+
+  const semOp = textoWhatsAppCurto({ restaurante: 'Cantina', operacao: {}, respostas: respostasLVO(), url });
+  assert.ok(!semOp.includes('Faturamento do último mês'));
+  assert.ok(!semOp.includes('Pessoas:'));
+});
+
+test('rotuloResposta: sim, parcial e nao', () => {
+  assert.equal(rotuloResposta('sim'), 'Sim');
+  assert.equal(rotuloResposta('parcial'), 'Mais ou menos');
+  assert.equal(rotuloResposta('nao'), 'Não');
+  assert.equal(rotuloResposta('talvez'), '');
+});
+
+test('listaRespostas: 15 itens, complemento só em sim/parcial com texto', () => {
+  const respostas = respostasLVO();
+  const grupos = listaRespostas(respostas, { L1: '12%', L3: 'há 2 meses', L4: 'não deve aparecer', O2: '  ', V2: '3 novos' });
+  assert.deepEqual(grupos.map((g) => g.pilar), ['L', 'V', 'O']);
+  const itens = grupos.flatMap((g) => g.itens);
+  assert.equal(itens.length, 15);
+  assert.deepEqual(itens.map((i) => i.id), PERGUNTAS.map((p) => p.id));
+  const porId = Object.fromEntries(itens.map((i) => [i.id, i]));
+  assert.equal(porId.L1.rotulo, 'Sim');
+  assert.equal(porId.L1.complemento, '12%');
+  assert.equal(porId.L3.rotulo, 'Mais ou menos');
+  assert.equal(porId.L3.complemento, 'há 2 meses');
+  assert.equal(porId.L4.rotulo, 'Não');
+  assert.equal(porId.L4.complemento, '');
+  assert.equal(porId.O2.complemento, '');
+  assert.equal(porId.V2.complemento, '3 novos');
+  assert.equal(porId.L1.titulo, 'Lucro Líquido Real');
+});
+
+test('formatarDataHoraBRT: 18:40 UTC vira 15:40 em São Paulo', () => {
+  const texto = formatarDataHoraBRT('2026-12-19T18:40:00.000Z');
+  assert.ok(texto.includes('19/12/2026'), texto);
+  assert.ok(texto.includes('15:40'), texto);
+  assert.equal(formatarDataHoraBRT('não é data'), '');
+  assert.equal(formatarDataHoraBRT(''), '');
 });

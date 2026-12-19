@@ -208,9 +208,84 @@ export function textoCompartilhar({ restaurante, operacao = {}, respostas, compl
   return linhas.join('\n');
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function ehUuid(valor) {
+  return typeof valor === 'string' && UUID.test(valor);
+}
+
+export function slugRestaurante(nome) {
+  const base = String(nome ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return base || 'restaurante';
+}
+
+export function nomeArquivoPdf(nome) {
+  return `diagnostico-lvo-${slugRestaurante(nome)}.pdf`;
+}
+
+export function rotuloResposta(valor) {
+  if (valor === 'sim') return 'Sim';
+  if (valor === 'parcial') return 'Mais ou menos';
+  if (valor === 'nao') return 'Não';
+  return '';
+}
+
+export function listaRespostas(respostas, complementos) {
+  const mapa = respostas && typeof respostas === 'object' ? respostas : {};
+  const comps = complementos && typeof complementos === 'object' ? complementos : {};
+  return PILARES.map((pilar) => ({
+    pilar: pilar.id,
+    nome: pilar.nome,
+    itens: PERGUNTAS.filter((p) => p.pilar === pilar.id).map((p) => {
+      const complemento = pedeComplemento(mapa[p.id]) ? textoDe(comps, p.id) : '';
+      return { id: p.id, titulo: p.titulo, rotulo: rotuloResposta(mapa[p.id]), complemento };
+    }),
+  }));
+}
+
+export function formatarDataHoraBRT(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(d);
+}
+
+export function textoWhatsAppCurto({ restaurante, operacao = {}, respostas, url }) {
+  const notas = calcularNotas(respostas);
+  const nome = (restaurante ?? '').trim();
+  const linhas = ['*Diagnóstico Método LVO*'];
+  if (nome) linhas.push(`Restaurante: ${nome}`);
+  linhas.push('');
+  for (const p of PILARES) linhas.push(`${p.nome}: ${notas[p.id]}/10 (${faixaDaNota(notas[p.id]).rotulo})`);
+  if (operacaoCompleta(operacao)) {
+    const resumo = Object.fromEntries(resumoOperacao(operacao).map((item) => [item.id, item.valor]));
+    linhas.push(
+      '',
+      `Faturamento do último mês: ${resumo.fatUltimo}`,
+      `Pessoas: ${resumo.pessoas}`,
+      `Marketing: ${resumo.marketing}`,
+    );
+  }
+  linhas.push('', `Ver o diagnóstico: ${url}`);
+  return linhas.join('\n');
+}
+
 // ---------- Estado ----------
 
-export const estadoInicial = () => ({ v: 1, tela: 'inicio', restaurante: '', operacao: {}, indice: 0, respostas: {}, complementos: {} });
+export const estadoInicial = () => ({
+  v: 1, tela: 'inicio', restaurante: '', operacao: {}, indice: 0, respostas: {}, complementos: {},
+  diagnosticoId: null, salvoEm: null,
+});
 
 const objeto = (x) => (x && typeof x === 'object' ? x : {});
 
@@ -236,7 +311,12 @@ export function normalizarEstado(bruto) {
     indice = PERGUNTAS.findIndex((p) => !respostas[p.id]);
   }
   const restaurante = typeof bruto.restaurante === 'string' ? bruto.restaurante.slice(0, 60) : '';
-  return { v: 1, tela, restaurante, operacao, indice, respostas, complementos };
+  const diagnosticoId = ehUuid(bruto.diagnosticoId) ? bruto.diagnosticoId.toLowerCase() : null;
+  let salvoEm = null;
+  if (diagnosticoId && typeof bruto.salvoEm === 'string' && !Number.isNaN(Date.parse(bruto.salvoEm))) {
+    salvoEm = bruto.salvoEm;
+  }
+  return { v: 1, tela, restaurante, operacao, indice, respostas, complementos, diagnosticoId, salvoEm };
 }
 
 // ---------- Geometria do triângulo (escala invertida: 0 no vértice, 10 no baricentro) ----------

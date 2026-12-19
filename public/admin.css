@@ -1,0 +1,118 @@
+@import url("styles.css");
+
+body.admin {
+  color: var(--creme-100);
+}
+
+.admin-main {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-lead { color: var(--creme-100); }
+
+.admin-cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+  padding: 20px 16px;
+  color: var(--tinta);
+  background: var(--creme-50);
+  border-radius: 20px;
+  box-shadow: var(--sombra);
+}
+
+.admin-erro {
+  min-height: 1.25em;
+  font-weight: 600;
+  color: #B3261E;
+}
+
+.admin-barra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-barra .btn { width: auto; align-self: flex-start; min-width: 120px; }
+
+.admin-vazio { font-weight: 600; }
+
+.admin-tabela-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 16px;
+  background: var(--creme-50);
+}
+
+.admin-tabela {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  color: var(--tinta);
+}
+
+.admin-tabela th,
+.admin-tabela td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--creme-200);
+  overflow-wrap: anywhere;
+}
+
+.admin-tabela th {
+  background: var(--terra-700);
+  color: var(--creme-100);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+
+.admin-tabela td { background: var(--creme-50); min-height: 44px; }
+
+.admin-tabela a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--terra-700);
+}
+
+@media (min-width: 640px) {
+  .admin-barra { flex-direction: row; align-items: end; }
+  .admin-barra .campo { flex: 1; }
+}
+
+@media (max-width: 720px) {
+  .admin-tabela-wrap { overflow: visible; background: transparent; }
+  .admin-tabela { min-width: 0; }
+  .admin-tabela thead { display: none; }
+  .admin-tabela, .admin-tabela tbody, .admin-tabela tr, .admin-tabela td { display: block; width: 100%; }
+  .admin-tabela tr {
+    margin-bottom: 12px;
+    padding: 8px 4px 4px;
+    background: var(--creme-50);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .admin-tabela td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--creme-200);
+    background: transparent;
+  }
+  .admin-tabela td::before {
+    content: attr(data-rotulo);
+    flex: none;
+    font-weight: 700;
+    color: var(--tinta-2);
+  }
+  .admin-tabela td:last-child { border-bottom: 0; }
+}
