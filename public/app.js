@@ -396,7 +396,8 @@ function renderResultado() {
   $('r-operacao').replaceChildren(h('h2', 'sec-titulo', 'Dados da operação'), dlOperacao);
 
   const resumo = resumoComplementos(estado.respostas, estado.complementos);
-  $('r-complementos').hidden = resumo.length === 0;
+  // No link salvo, a lista completa de Respostas já traz os complementos.
+  $('r-complementos').hidden = modoLeitura || resumo.length === 0;
   $('r-complementos').replaceChildren(h('h2', 'sec-titulo', 'Suas respostas complementares'), ...resumo.map((grupo) => {
     const dl = h('dl');
     for (const item of grupo.itens) {
