@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   PILARES, PERGUNTAS, OPCOES, FAIXAS, GEO,
-  pontos, calcularNotas, completo, faixaDaNota, progresso, podeAvancar,
+  CAMPOS_OPERACAO, pontos, calcularNotas, completo, faixaDaNota, progresso, pedeComplemento, pendencia, podeAvancar,
+  lerReais, formatarValor, lerPessoas, errosOperacao, operacaoCompleta, resumoOperacao,
   resumoComplementos, textoCompartilhar, estadoInicial, normalizarEstado,
   pontoNaMediana, layoutTriangulo,
 } from '../public/lvo.js';
@@ -32,6 +33,15 @@ test('fidelidade: perguntas, "Se Sim", objetivos e régua aparecem literalmente 
   }
   for (const pilar of PILARES) assert.ok(FONTE.includes(pilar.objetivo), `objetivo ${pilar.id}`);
   for (const f of FAIXAS) assert.ok(FONTE.includes(`${f.min} a ${f.max} (${f.rotulo}): ${f.texto}`), `faixa ${f.id}`);
+});
+
+test('rotuloComplemento: o "Se Sim" sem o prefixo, literal na fonte', () => {
+  for (const p of PERGUNTAS) {
+    assert.equal(p.rotuloComplemento, p.seSim.slice('Se Sim: '.length), p.id);
+    assert.ok(!p.rotuloComplemento.startsWith('Se Sim'), p.id);
+    assert.ok(FONTE.includes(p.rotuloComplemento), p.id);
+  }
+  assert.equal(PERGUNTAS[0].rotuloComplemento, 'Qual é a % ou valor?');
 });
 
 test('OPCOES: rótulos e pontos', () => {
@@ -285,24 +295,107 @@ test('progresso: segmentos refletem respostas; "atual" tem precedência', () => 
   assert.equal(progresso(1, { L1: 'sim', L2: 'parcial' }).segmentos[1].estado, 'atual');
 });
 
-test('podeAvancar: só com a pergunta atual respondida', () => {
-  const estado = { indice: 3, respostas: { L1: 'sim' } };
-  assert.equal(podeAvancar(estado), false);
-  for (const o of OPCOES) assert.equal(podeAvancar({ ...estado, respostas: { L4: o.valor } }), true);
+test('pedeComplemento: "sim" e "parcial" pedem; "nao" e valores inválidos não', () => {
+  assert.equal(pedeComplemento('sim'), true);
+  assert.equal(pedeComplemento('parcial'), true);
+  for (const v of ['nao', undefined, 'talvez']) assert.equal(pedeComplemento(v), false, String(v));
+});
+
+test('pendencia / podeAvancar: resposta, complemento e a pergunta do índice atual', () => {
+  const confere = (estado, pend) => {
+    assert.equal(pendencia(estado), pend);
+    assert.equal(podeAvancar(estado), pend === null);
+  };
+  const em = (resposta, complemento) => ({
+    indice: 0,
+    respostas: resposta === undefined ? {} : { L1: resposta },
+    complementos: complemento === undefined ? {} : { L1: complemento },
+  });
+
+  confere(em(), 'resposta');
+  confere(em('talvez', 'x'), 'resposta');
+  for (const c of [undefined, '', '   ']) confere(em('sim', c), 'complemento');
+  confere(em('parcial', ''), 'complemento');
+  confere(em('sim', ' 12% '), null);
+  confere(em('parcial', ' 12% '), null);
+  confere(em('nao'), null);
+  confere(em('nao', 'texto antigo guardado'), null);
+
+  // só a pergunta do índice atual conta (índice 3 = L4)
+  const base = { indice: 3, respostas: { L1: 'sim' }, complementos: {} };
+  confere(base, 'resposta');
+  confere({ ...base, respostas: { L1: 'sim', L4: 'sim' } }, 'complemento');
+  confere({ ...base, respostas: { L1: 'sim', L4: 'nao' } }, null);
+  confere({ ...base, respostas: { L4: 'parcial' }, complementos: { L1: 'x', L4: 'sim, mensal' } }, null);
+});
+
+// ---------- Dados da operação ----------
+
+test('lerReais: formatos aceitos e rejeitados', () => {
+  const aceitos = [['52000', 52000], ['52.000', 52000], ['52.000,50', 52000.5], ['1234,5', 1234.5], ['52000.50', 52000.5], ['R$ 1.500', 1500], [' 0 ', 0]];
+  for (const [texto, n] of aceitos) assert.equal(lerReais(texto), n, texto);
+  for (const texto of ['', '   ', 'abc', '-5', '1,2,3', '52.00.0', '1,234']) assert.equal(lerReais(texto), null, JSON.stringify(texto));
+});
+
+test('formatarValor: pt-BR, 0 casas se inteiro e 2 se não; ida e volta com lerReais', () => {
+  assert.equal(formatarValor(52000), '52.000');
+  assert.equal(formatarValor(1234.5), '1.234,50');
+  assert.equal(formatarValor(0), '0');
+  assert.equal(formatarValor(1000000), '1.000.000');
+  for (const n of [0, 999.99, 1500, 48500.5, 1000000]) assert.equal(lerReais(formatarValor(n)), n, String(n));
+});
+
+test('lerPessoas: inteiro de 1 a 4 dígitos', () => {
+  assert.equal(lerPessoas('6'), 6);
+  assert.equal(lerPessoas(' 12 '), 12);
+  for (const texto of ['0', '2,5', '-1', 'abc', '', '12345']) assert.equal(lerPessoas(texto), null, JSON.stringify(texto));
+});
+
+const OPERACAO_OK = { fatUltimo: '52.000', fatPenultimo: '48.500,50', fatAntepenultimo: '50000', pessoas: '6', marketing: '1.500' };
+
+test('errosOperacao / operacaoCompleta: vazio, inválido e válido', () => {
+  const vazios = errosOperacao({});
+  assert.deepEqual(Object.keys(vazios), CAMPOS_OPERACAO.map((c) => c.id));
+  assert.ok(Object.values(vazios).every((m) => m === 'Preencha este campo para continuar.'));
+  assert.equal(operacaoCompleta({}), false);
+
+  assert.deepEqual(errosOperacao(OPERACAO_OK), {});
+  assert.equal(operacaoCompleta(OPERACAO_OK), true);
+  assert.equal(operacaoCompleta({ ...OPERACAO_OK, marketing: '0' }), true);
+
+  assert.deepEqual(errosOperacao({ ...OPERACAO_OK, pessoas: '0' }), { pessoas: 'Digite um número inteiro, a partir de 1.' });
+  assert.deepEqual(errosOperacao({ ...OPERACAO_OK, fatUltimo: 'abc' }), { fatUltimo: 'Digite só o valor, ex.: 45.000,00' });
+  assert.deepEqual(errosOperacao({ ...OPERACAO_OK, fatPenultimo: '   ' }), { fatPenultimo: 'Preencha este campo para continuar.' });
+  assert.deepEqual(errosOperacao({ ...OPERACAO_OK, pessoas: '  ' }), { pessoas: 'Preencha este campo para continuar.' });
+});
+
+test('resumoOperacao: valores formatados, na ordem, só campos válidos', () => {
+  assert.deepEqual(resumoOperacao(OPERACAO_OK).map((i) => [i.id, i.rotulo, i.valor]), [
+    ['fatUltimo', 'Faturamento do último mês', 'R$ 52.000'],
+    ['fatPenultimo', 'Faturamento do penúltimo mês', 'R$ 48.500,50'],
+    ['fatAntepenultimo', 'Faturamento do antepenúltimo mês', 'R$ 50.000'],
+    ['pessoas', 'Pessoas na operação (contando os donos)', '6'],
+    ['marketing', 'Investimento mensal em marketing', 'R$ 1.500'],
+  ]);
+  assert.equal(resumoOperacao({ ...OPERACAO_OK, marketing: '0' }).at(-1).valor, 'R$ 0');
+  assert.deepEqual(resumoOperacao({ fatUltimo: 'abc', pessoas: '0', marketing: '', fatPenultimo: '1.000' }).map((i) => i.id), ['fatPenultimo']);
+  assert.deepEqual(resumoOperacao({}), []);
 });
 
 // ---------- Resumo e compartilhar ----------
 
-test('resumoComplementos: só "sim" com texto, trim, ordem L/V/O, sem grupos vazios', () => {
+test('resumoComplementos: "sim" e "parcial" com texto, trim, ordem L/V/O, sem grupos vazios', () => {
   const respostas = { L2: 'sim', L1: 'parcial', O4: 'sim', O2: 'sim', V3: 'nao', V1: 'sim', L5: 'sim' };
-  const complementos = { L2: '  32%  ', L1: 'texto ignorado', O4: 'semanal', O2: '   ', V3: 'ignorado', L5: 'R$ 50 mil' };
+  const complementos = { L2: '  32%  ', L1: 'cerca de 10%', O4: 'semanal', O2: '   ', V3: 'ignorado', L5: 'R$ 50 mil' };
   const resumo = resumoComplementos(respostas, complementos);
   assert.deepEqual(resumo.map((g) => [g.pilar, g.nome]), [['L', 'Lucro'], ['O', 'Operacional']]);
-  assert.deepEqual(resumo[0].itens.map((i) => [i.id, i.resposta]), [['L2', '32%'], ['L5', 'R$ 50 mil']]);
+  assert.deepEqual(resumo[0].itens.map((i) => [i.id, i.resposta]), [['L1', 'cerca de 10%'], ['L2', '32%'], ['L5', 'R$ 50 mil']]);
   assert.deepEqual(resumo[1].itens.map((i) => i.id), ['O4']);
-  assert.equal(resumo[0].itens[0].titulo, 'CMV (Custo de Mercadoria Vendida)');
-  assert.equal(resumo[0].itens[0].seSim, 'Se Sim: Qual é a % atual?');
+  assert.equal(resumo[0].itens[1].titulo, 'CMV (Custo de Mercadoria Vendida)');
+  assert.equal(resumo[0].itens[1].rotuloComplemento, 'Qual é a % atual?');
+  assert.ok(!('seSim' in resumo[0].itens[1]));
   assert.deepEqual(resumoComplementos({ L1: 'sim' }, {}), []);
+  assert.deepEqual(resumoComplementos({ L1: 'parcial' }, { L1: '  ' }), []);
 });
 
 const respostasLVO = () => {
@@ -335,13 +428,63 @@ test('textoCompartilhar: notas, faixas, nome, complementos e última linha', () 
   assert.equal(simples.at(-1), `Faça o seu: ${url}`);
 });
 
+test('textoCompartilhar: complemento de "Mais ou menos" entra; de "Não" não; notas intactas', () => {
+  const respostas = respostasLVO();
+  const url = 'https://exemplo.vercel.app/';
+  const linhas = textoCompartilhar({ restaurante: '', respostas, complementos: { L3: 'há 2 meses', L4: 'x' }, url }).split('\n');
+  assert.ok(linhas.includes('• Ficha Técnica e Precificação: há 2 meses'));
+  assert.ok(!linhas.some((l) => l.includes('DRE e Fluxo de Caixa')));
+  assert.deepEqual(calcularNotas(respostas), { L: 7, V: 8, O: 3 });
+});
+
+test('textoCompartilhar com operacao: bloco depois das notas e antes dos complementos', () => {
+  const url = 'https://exemplo.vercel.app/';
+  const args = { restaurante: 'Cantina da Nona', respostas: respostasLVO(), complementos: { L2: '32%', L3: 'há 2 meses', O4: 'semanal' }, url };
+  const texto = textoCompartilhar({ ...args, operacao: OPERACAO_OK });
+  assert.equal(texto, [
+    '*Diagnóstico Método LVO — Lucro, Vendas e Operacional*',
+    'Restaurante: Cantina da Nona',
+    '',
+    'Seu Lucro: 7/10 (Alerta)',
+    'Suas Vendas: 8/10 (Saudável)',
+    'Seu Operacional: 3/10 (Crítico)',
+    '',
+    'Dados da operação:',
+    'Faturamento do último mês: R$ 52.000',
+    'Faturamento do penúltimo mês: R$ 48.500,50',
+    'Faturamento do antepenúltimo mês: R$ 50.000',
+    'Pessoas na operação (contando os donos): 6',
+    'Investimento mensal em marketing: R$ 1.500',
+    '',
+    'Respostas complementares:',
+    'Lucro',
+    '• CMV (Custo de Mercadoria Vendida): 32%',
+    '• Ficha Técnica e Precificação: há 2 meses',
+    'Operacional',
+    '• Controle de Estoque e Desperdício: semanal',
+    '',
+    '0 fica na ponta, 10 no centro (Equilíbrio Ideal).',
+    `Faça o seu: ${url}`,
+  ].join('\n'));
+
+  const linhas = texto.split('\n');
+  assert.ok(linhas.indexOf('Dados da operação:') > linhas.indexOf('Seu Operacional: 3/10 (Crítico)'));
+  assert.ok(linhas.indexOf('Dados da operação:') < linhas.indexOf('Respostas complementares:'));
+
+  const antigo = textoCompartilhar(args);
+  assert.equal(textoCompartilhar({ ...args, operacao: {} }), antigo);
+  assert.ok(!antigo.includes('Dados da operação'));
+});
+
 // ---------- Estado ----------
 
 test('estadoInicial devolve sempre um objeto novo', () => {
   const a = estadoInicial();
-  assert.deepEqual(a, { v: 1, tela: 'inicio', restaurante: '', indice: 0, respostas: {}, complementos: {} });
+  assert.deepEqual(a, { v: 1, tela: 'inicio', restaurante: '', operacao: {}, indice: 0, respostas: {}, complementos: {} });
   a.respostas.L1 = 'sim';
+  a.operacao.pessoas = '6';
   assert.deepEqual(estadoInicial().respostas, {});
+  assert.deepEqual(estadoInicial().operacao, {});
 });
 
 test('normalizarEstado: entradas inválidas viram estado inicial', () => {
@@ -379,7 +522,36 @@ test('normalizarEstado: resultado incompleto volta à 1ª pergunta sem resposta'
   assert.equal(cheio.tela, 'resultado');
 });
 
-test('normalizarEstado: estado válido passa sem alteração', () => {
-  const valido = { v: 1, tela: 'pergunta', restaurante: 'Cantina', indice: 4, respostas: { L1: 'sim', L2: 'parcial' }, complementos: { L1: '12%' } };
-  assert.deepEqual(normalizarEstado(JSON.parse(JSON.stringify(valido))), valido);
+test('normalizarEstado: estado válido passa sem alteração, em qualquer tela', () => {
+  const valido = {
+    v: 1, tela: 'pergunta', restaurante: 'Cantina', operacao: { fatUltimo: '52.000', pessoas: '6' },
+    indice: 4, respostas: { L1: 'sim', L2: 'parcial' }, complementos: { L1: '12%' },
+  };
+  for (const tela of ['pergunta', 'dados', 'transicao']) {
+    const estado = { ...valido, tela };
+    assert.deepEqual(normalizarEstado(JSON.parse(JSON.stringify(estado))), estado, tela);
+  }
+});
+
+test('normalizarEstado: estado salvo pela v1 (sem operacao) continua abrindo', () => {
+  const v1 = { v: 1, tela: 'pergunta', restaurante: 'Cantina', indice: 7, respostas: { L1: 'sim', L2: 'sim', L3: 'parcial' }, complementos: { L3: 'há 2 meses' } };
+  assert.deepEqual(normalizarEstado(JSON.parse(JSON.stringify(v1))), { ...v1, operacao: {} });
+
+  // resultado da v1: 15 respostas, "parcial" sem complemento e sem operacao
+  const resultado = { v: 1, tela: 'resultado', restaurante: 'Cantina', indice: 14, respostas: respostasLVO(), complementos: {} };
+  const n = normalizarEstado(JSON.parse(JSON.stringify(resultado)));
+  assert.equal(n.tela, 'resultado');
+  assert.deepEqual(n.operacao, {});
+  assert.deepEqual(n.respostas, respostasLVO());
+});
+
+test('normalizarEstado: operacao só com ids conhecidos, strings não vazias, até 16 caracteres', () => {
+  const n = normalizarEstado({
+    v: 1,
+    operacao: { fatUltimo: '9'.repeat(40), fatPenultimo: '', pessoas: 6, marketing: '1.500', desconhecido: 'x' },
+  });
+  assert.deepEqual(n.operacao, { fatUltimo: '9'.repeat(16), marketing: '1.500' });
+  for (const operacao of ['texto', null, 7, undefined]) assert.deepEqual(normalizarEstado({ v: 1, operacao }).operacao, {}, String(operacao));
+  assert.equal(normalizarEstado({ v: 1, tela: 'dados' }).tela, 'dados');
+  assert.equal(normalizarEstado({ v: 1, tela: 'transicao' }).tela, 'transicao');
 });

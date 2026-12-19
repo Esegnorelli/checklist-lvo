@@ -101,6 +101,9 @@ h1:focus, h2:focus { outline: none; }
 }
 .acoes { display: flex; flex-direction: column; gap: 12px; }
 .acoes .campo { margin-bottom: 4px; }
+.erro { margin-top: 6px; font-size: .875rem; font-weight: 600; color: #B3261E; } /* 6.17:1 sobre #FFF7F0 */
+.erro:empty { display: none; }
+.campo[aria-invalid="true"] { border-color: #B3261E; }
 
 /* ---------- Início ---------- */
 
@@ -177,6 +180,18 @@ h2.pergunta:focus { outline: none; }
   box-shadow: 0 -8px 12px -4px rgba(74, 30, 19, .3);
 }
 .barra-nav .btn { flex: 1; }
+/* O foco num campo rola até ele ficar acima da barra fixa, junto do aviso de erro abaixo dele. */
+html { scroll-padding-bottom: 120px; }
+
+/* ---------- Dados da operação ---------- */
+
+.grupo-campos { min-width: 0; margin: 0; padding: 0; border: 0; }
+.grupo-campos legend { padding: 0; }
+.campo-bloco + .campo-bloco, .grupo-campos + .campo-bloco { margin-top: 16px; }
+.sub-rotulo { display: block; margin-bottom: 4px; font-size: .9375rem; font-weight: 600; color: var(--tinta-2); }
+.moeda { position: relative; }
+.moeda > span { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-weight: 600; color: var(--tinta-2); pointer-events: none; }
+.moeda > .campo { padding-left: 48px; }
 
 /* ---------- Resultado ---------- */
 
@@ -229,9 +244,9 @@ svg text { text-anchor: middle; font-family: inherit; }
 
 .complementos section + section { margin-top: 12px; }
 .complementos h3 { margin-bottom: 4px; font-size: .875rem; letter-spacing: .06em; text-transform: uppercase; }
-.complementos dt strong { display: block; }
+.complementos dt strong, .operacao dt strong { display: block; }
 .complementos dt small { display: block; font-size: .8125rem; }
-.complementos dd { margin: 4px 0 12px; padding-left: 12px; border-left: 3px solid var(--ambar); overflow-wrap: anywhere; }
+.complementos dd, .operacao dd { margin: 4px 0 12px; padding-left: 12px; border-left: 3px solid var(--ambar); overflow-wrap: anywhere; }
 
 .copia { display: flex; flex-direction: column; gap: 8px; }
 .copia textarea { width: 100%; padding: 12px; font: inherit; font-size: .875rem; color: var(--tinta); background: #fff; border: 2px solid var(--borda); border-radius: 14px; }

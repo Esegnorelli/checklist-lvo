@@ -51,6 +51,62 @@
       <p class="rodape">Método LVO · Giovani Prass</p>
     </section>
 
+    <!-- Dados da operação -->
+    <section id="tela-dados" class="tela" aria-labelledby="titulo-dados" hidden>
+      <form id="form-dados" class="pergunta-form" novalidate>
+        <div class="cartao">
+          <p class="kicker">Antes do diagnóstico</p>
+          <h2 id="titulo-dados" class="pergunta" tabindex="-1">Dados da operação</h2>
+          <fieldset class="grupo-campos">
+            <legend class="campo-rotulo escuro">Faturamento dos últimos 3 meses</legend>
+            <div class="campo-bloco">
+              <label class="sub-rotulo" for="op-fatUltimo">Último mês</label>
+              <div class="moeda"><span aria-hidden="true">R$</span><input id="op-fatUltimo" class="campo" type="text" inputmode="decimal" maxlength="16" placeholder="Ex.: 45.000" autocomplete="off" enterkeyhint="next" required aria-describedby="op-fatUltimo-erro"></div>
+              <p id="op-fatUltimo-erro" class="erro"></p>
+            </div>
+            <div class="campo-bloco">
+              <label class="sub-rotulo" for="op-fatPenultimo">Penúltimo mês</label>
+              <div class="moeda"><span aria-hidden="true">R$</span><input id="op-fatPenultimo" class="campo" type="text" inputmode="decimal" maxlength="16" placeholder="Ex.: 45.000" autocomplete="off" enterkeyhint="next" required aria-describedby="op-fatPenultimo-erro"></div>
+              <p id="op-fatPenultimo-erro" class="erro"></p>
+            </div>
+            <div class="campo-bloco">
+              <label class="sub-rotulo" for="op-fatAntepenultimo">Antepenúltimo mês</label>
+              <div class="moeda"><span aria-hidden="true">R$</span><input id="op-fatAntepenultimo" class="campo" type="text" inputmode="decimal" maxlength="16" placeholder="Ex.: 45.000" autocomplete="off" enterkeyhint="next" required aria-describedby="op-fatAntepenultimo-erro"></div>
+              <p id="op-fatAntepenultimo-erro" class="erro"></p>
+            </div>
+          </fieldset>
+          <div class="campo-bloco">
+            <label class="campo-rotulo escuro" for="op-pessoas">Quantas pessoas trabalham hoje na operação (contando os donos para a operação funcionar)?</label>
+            <input id="op-pessoas" class="campo" type="text" inputmode="numeric" maxlength="4" placeholder="Ex.: 6" autocomplete="off" enterkeyhint="next" required aria-describedby="op-pessoas-erro">
+            <p id="op-pessoas-erro" class="erro"></p>
+          </div>
+          <div class="campo-bloco">
+            <label class="campo-rotulo escuro" for="op-marketing">Qual o investimento mensal em marketing?</label>
+            <div class="moeda"><span aria-hidden="true">R$</span><input id="op-marketing" class="campo" type="text" inputmode="decimal" maxlength="16" placeholder="Ex.: 1.500" autocomplete="off" enterkeyhint="go" required aria-describedby="op-marketing-erro"></div>
+            <p id="op-marketing-erro" class="erro"></p>
+          </div>
+        </div>
+        <div class="barra-nav">
+          <button type="button" id="btn-dados-voltar" class="btn secundario">← Voltar</button>
+          <button type="submit" class="btn primario">Continuar →</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Transição -->
+    <section id="tela-transicao" class="tela" aria-labelledby="titulo-transicao" hidden>
+      <h1 id="titulo-transicao" tabindex="-1">Vamos iniciar o diagnóstico através do Método LVO</h1>
+      <figure class="cartao-triangulo">
+        <div id="t-triangulo"></div>
+        <figcaption>0 fica na ponta (junto da letra) · 10 fica no centro (Equilíbrio Ideal)</figcaption>
+      </figure>
+      <p class="lead">Vamos buscar o equilíbrio entre Lucro, Vendas e Operacional. Este é o equilíbrio ideal: os três pilares no centro. No final, você compara o seu resultado real com ele.</p>
+      <div class="barra-nav">
+        <button type="button" id="btn-transicao-voltar" class="btn secundario">← Voltar</button>
+        <button type="button" id="btn-iniciar-perguntas" class="btn primario">Iniciar →</button>
+      </div>
+    </section>
+
     <!-- Pergunta -->
     <section id="tela-pergunta" class="tela" aria-label="Pergunta do diagnóstico" hidden>
       <header class="topo">
@@ -66,7 +122,8 @@
           <div id="p-opcoes" class="opcoes"></div>
           <div id="p-extra" class="extra" hidden>
             <label id="p-seSim" class="campo-rotulo escuro" for="p-complemento"></label>
-            <input id="p-complemento" class="campo" type="text" maxlength="120" placeholder="Opcional" enterkeyhint="next" autocomplete="off">
+            <input id="p-complemento" class="campo" type="text" maxlength="120" placeholder="Digite sua resposta" enterkeyhint="next" autocomplete="off" required aria-describedby="p-complemento-erro">
+            <p id="p-complemento-erro" class="erro"></p>
           </div>
         </fieldset>
         <div class="barra-nav">
@@ -91,6 +148,7 @@
         <div class="r-info">
           <div id="r-notas" class="notas"></div>
           <div id="r-regua" class="regua"></div>
+          <div id="r-operacao" class="operacao" hidden></div>
           <div id="r-complementos" class="complementos" hidden></div>
           <div class="acoes">
             <button type="button" id="btn-compartilhar" class="btn primario">Compartilhar resultado</button>

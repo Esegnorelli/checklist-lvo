@@ -2,7 +2,7 @@
 // Sem DOM nem APIs do Node: o mesmo arquivo roda no navegador e no `node --test`.
 
 const TITULO = 'Diagnóstico Método LVO — Lucro, Vendas e Operacional';
-const TELAS = ['inicio', 'pergunta', 'resultado'];
+const TELAS = ['inicio', 'dados', 'transicao', 'pergunta', 'resultado'];
 
 // ---------- Dados ----------
 
@@ -39,7 +39,9 @@ const PERGUNTAS_BRUTAS = [
   ['O5', 'Padrão de Tempo e Experiência (SLA)', 'Você monitora e tem metas claras para o tempo de saída dos pratos da cozinha/bar e para o índice de reclamações/avaliações dos clientes (Google, iFood, etc.)?', 'Se Sim: Qual o seu tempo médio de espera hoje?'],
 ];
 
-export const PERGUNTAS = PERGUNTAS_BRUTAS.map(([id, titulo, texto, seSim]) => ({ id, pilar: id[0], titulo, texto, seSim }));
+export const PERGUNTAS = PERGUNTAS_BRUTAS.map(([id, titulo, texto, seSim]) => ({
+  id, pilar: id[0], titulo, texto, seSim, rotuloComplemento: seSim.replace(/^Se Sim: /, ''),
+}));
 
 export const OPCOES = [
   { valor: 'sim', rotulo: 'Sim', pontos: 2 },
@@ -97,32 +99,103 @@ export function progresso(indice, respostas) {
   };
 }
 
-export const podeAvancar = (estado) => valida(estado.respostas[PERGUNTAS[estado.indice].id]);
+const textoDe = (complementos, id) => (typeof complementos[id] === 'string' ? complementos[id].trim() : '');
+
+// "Sim" e "Mais ou menos / Estimo" pedem o complemento; "Não" não.
+export const pedeComplemento = (valor) => valor === 'sim' || valor === 'parcial';
+
+// O que falta na pergunta atual para avançar: nada (null), a resposta ou o complemento.
+export function pendencia(estado) {
+  const id = PERGUNTAS[estado.indice].id;
+  const resposta = estado.respostas[id];
+  if (!valida(resposta)) return 'resposta';
+  if (pedeComplemento(resposta) && !textoDe(estado.complementos, id)) return 'complemento';
+  return null;
+}
+
+export const podeAvancar = (estado) => pendencia(estado) === null;
+
+// ---------- Dados da operação ----------
+
+export const CAMPOS_OPERACAO = [
+  { id: 'fatUltimo', tipo: 'reais', rotulo: 'Faturamento do último mês' },
+  { id: 'fatPenultimo', tipo: 'reais', rotulo: 'Faturamento do penúltimo mês' },
+  { id: 'fatAntepenultimo', tipo: 'reais', rotulo: 'Faturamento do antepenúltimo mês' },
+  { id: 'pessoas', tipo: 'pessoas', rotulo: 'Pessoas na operação (contando os donos)' },
+  { id: 'marketing', tipo: 'reais', rotulo: 'Investimento mensal em marketing' },
+];
+
+// Aceita "52.000", "52.000,50", "52000", "1234,5" e "52000.50"; o resto é inválido.
+export function lerReais(texto) {
+  const s = String(texto).replace(/R\$|\s/g, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s) || /^\d+(,\d{1,2})?$/.test(s)) return Number(s.replaceAll('.', '').replace(',', '.'));
+  if (/^\d+\.\d{1,2}$/.test(s)) return Number(s);
+  return null;
+}
+
+const inteiro = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const centavos = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export const formatarValor = (n) => (Number.isInteger(n) ? inteiro : centavos).format(n);
+
+export function lerPessoas(texto) {
+  const s = String(texto).trim();
+  return /^\d{1,4}$/.test(s) && Number(s) >= 1 ? Number(s) : null;
+}
+
+const textoDoCampo = (operacao, id) => (typeof operacao[id] === 'string' ? operacao[id] : '');
+const lerCampo = (campo, texto) => (campo.tipo === 'pessoas' ? lerPessoas(texto) : lerReais(texto));
+
+export function errosOperacao(operacao) {
+  const erros = {};
+  for (const campo of CAMPOS_OPERACAO) {
+    const texto = textoDoCampo(operacao, campo.id);
+    if (!texto.trim()) erros[campo.id] = 'Preencha este campo para continuar.';
+    else if (lerCampo(campo, texto) === null) {
+      erros[campo.id] = campo.tipo === 'pessoas' ? 'Digite um número inteiro, a partir de 1.' : 'Digite só o valor, ex.: 45.000,00';
+    }
+  }
+  return erros;
+}
+
+export const operacaoCompleta = (operacao) => Object.keys(errosOperacao(operacao)).length === 0;
+
+export function resumoOperacao(operacao) {
+  const itens = [];
+  for (const campo of CAMPOS_OPERACAO) {
+    const n = lerCampo(campo, textoDoCampo(operacao, campo.id));
+    if (n !== null) itens.push({ id: campo.id, rotulo: campo.rotulo, valor: campo.tipo === 'pessoas' ? String(n) : `R$ ${formatarValor(n)}` });
+  }
+  return itens;
+}
 
 // ---------- Complementos e compartilhar ----------
-
-const textoDe = (complementos, id) => (typeof complementos[id] === 'string' ? complementos[id].trim() : '');
 
 export function resumoComplementos(respostas, complementos) {
   return PILARES.map((pilar) => ({
     pilar: pilar.id,
     nome: pilar.nome,
-    itens: PERGUNTAS.filter((p) => p.pilar === pilar.id && respostas[p.id] === 'sim' && textoDe(complementos, p.id)).map((p) => ({
+    itens: PERGUNTAS.filter((p) => p.pilar === pilar.id && pedeComplemento(respostas[p.id]) && textoDe(complementos, p.id)).map((p) => ({
       id: p.id,
       titulo: p.titulo,
-      seSim: p.seSim,
+      rotuloComplemento: p.rotuloComplemento,
       resposta: textoDe(complementos, p.id),
     })),
   })).filter((grupo) => grupo.itens.length > 0);
 }
 
-export function textoCompartilhar({ restaurante, respostas, complementos, url }) {
+export function textoCompartilhar({ restaurante, operacao = {}, respostas, complementos, url }) {
   const notas = calcularNotas(respostas);
   const nome = (restaurante ?? '').trim();
   const linhas = [`*${TITULO}*`];
   if (nome) linhas.push(`Restaurante: ${nome}`);
   linhas.push('');
   for (const p of PILARES) linhas.push(`${p.rotuloNota}: ${notas[p.id]}/10 (${faixaDaNota(notas[p.id]).rotulo})`);
+  const dados = resumoOperacao(operacao);
+  if (dados.length > 0) {
+    linhas.push('', 'Dados da operação:');
+    for (const d of dados) linhas.push(`${d.rotulo}: ${d.valor}`);
+  }
   const resumo = resumoComplementos(respostas, complementos);
   if (resumo.length > 0) {
     linhas.push('', 'Respostas complementares:');
@@ -137,7 +210,7 @@ export function textoCompartilhar({ restaurante, respostas, complementos, url })
 
 // ---------- Estado ----------
 
-export const estadoInicial = () => ({ v: 1, tela: 'inicio', restaurante: '', indice: 0, respostas: {}, complementos: {} });
+export const estadoInicial = () => ({ v: 1, tela: 'inicio', restaurante: '', operacao: {}, indice: 0, respostas: {}, complementos: {} });
 
 const objeto = (x) => (x && typeof x === 'object' ? x : {});
 
@@ -145,11 +218,16 @@ export function normalizarEstado(bruto) {
   if (!bruto || typeof bruto !== 'object' || bruto.v !== 1) return estadoInicial();
   const rb = objeto(bruto.respostas);
   const cb = objeto(bruto.complementos);
+  const ob = objeto(bruto.operacao);
   const respostas = {};
   const complementos = {};
+  const operacao = {};
   for (const { id } of PERGUNTAS) {
     if (valida(rb[id])) respostas[id] = rb[id];
     if (typeof cb[id] === 'string') complementos[id] = cb[id].slice(0, 120);
+  }
+  for (const { id } of CAMPOS_OPERACAO) {
+    if (typeof ob[id] === 'string' && ob[id] !== '') operacao[id] = ob[id].slice(0, 16);
   }
   let tela = TELAS.includes(bruto.tela) ? bruto.tela : 'inicio';
   let indice = Number.isFinite(bruto.indice) ? Math.min(PERGUNTAS.length - 1, Math.max(0, Math.round(bruto.indice))) : 0;
@@ -158,7 +236,7 @@ export function normalizarEstado(bruto) {
     indice = PERGUNTAS.findIndex((p) => !respostas[p.id]);
   }
   const restaurante = typeof bruto.restaurante === 'string' ? bruto.restaurante.slice(0, 60) : '';
-  return { v: 1, tela, restaurante, indice, respostas, complementos };
+  return { v: 1, tela, restaurante, operacao, indice, respostas, complementos };
 }
 
 // ---------- Geometria do triângulo (escala invertida: 0 no vértice, 10 no baricentro) ----------

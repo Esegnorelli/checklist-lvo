@@ -1,7 +1,8 @@
 // Camada de DOM: estado, telas, eventos, SVG, compartilhar. Toda conta e todo dado vêm de lvo.js.
 import {
-  PILARES, PERGUNTAS, OPCOES, FAIXAS, GEO,
-  calcularNotas, faixaDaNota, progresso, podeAvancar, resumoComplementos,
+  PILARES, PERGUNTAS, OPCOES, FAIXAS, GEO, CAMPOS_OPERACAO,
+  calcularNotas, faixaDaNota, progresso, pedeComplemento, pendencia, resumoComplementos,
+  lerReais, formatarValor, errosOperacao, operacaoCompleta, resumoOperacao,
   textoCompartilhar, estadoInicial, normalizarEstado, layoutTriangulo,
 } from './lvo.js';
 
@@ -16,6 +17,13 @@ function h(tag, classe, texto) {
   return el;
 }
 
+// Aviso de erro abaixo do campo: `<p id="{campo}-erro">` fica sempre no DOM e vazio quando não há erro.
+function marcarErro(input, mensagem) {
+  if (mensagem) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+  $(`${input.id}-erro`).textContent = mensagem;
+}
+
 // ---------- Estado ----------
 
 let estado;
@@ -24,7 +32,7 @@ try {
 } catch {
   estado = estadoInicial(); // armazenamento bloqueado ou JSON corrompido
 }
-if (estado.tela === 'pergunta') estado.tela = 'inicio'; // reabrir no Início, com "Continuar"
+if (estado.tela !== 'resultado') estado.tela = 'inicio'; // reabrir no Início, com "Continuar"
 
 function salvar() {
   try {
@@ -36,9 +44,11 @@ function salvar() {
 
 // ---------- Telas ----------
 
-const telas = { inicio: $('tela-inicio'), pergunta: $('tela-pergunta'), resultado: $('tela-resultado') };
-const renders = { inicio: renderInicio, pergunta: renderPergunta, resultado: renderResultado };
-const focos = { inicio: 'titulo-inicio', pergunta: 'p-texto', resultado: 'titulo-resultado' };
+const telas = {
+  inicio: $('tela-inicio'), dados: $('tela-dados'), transicao: $('tela-transicao'), pergunta: $('tela-pergunta'), resultado: $('tela-resultado'),
+};
+const renders = { inicio: renderInicio, dados: renderDados, transicao: renderTransicao, pergunta: renderPergunta, resultado: renderResultado };
+const focos = { inicio: 'titulo-inicio', dados: 'titulo-dados', transicao: 'titulo-transicao', pergunta: 'p-texto', resultado: 'titulo-resultado' };
 
 function mostrar(tela, foco = true) {
   estado.tela = tela;
@@ -66,11 +76,70 @@ $('restaurante').addEventListener('input', (e) => {
 
 $('form-inicio').addEventListener('submit', (e) => {
   e.preventDefault();
-  estado = { ...estadoInicial(), restaurante: estado.restaurante };
-  mostrar('pergunta');
+  estado = { ...estadoInicial(), restaurante: estado.restaurante, operacao: estado.operacao };
+  mostrar('dados');
 });
 
-$('btn-continuar').addEventListener('click', () => mostrar('pergunta'));
+$('btn-continuar').addEventListener('click', () => mostrar(operacaoCompleta(estado.operacao) ? 'pergunta' : 'dados'));
+
+// ---------- Dados da operação ----------
+
+const camposOperacao = CAMPOS_OPERACAO.map((campo) => ({ ...campo, input: $(`op-${campo.id}`) }));
+
+function renderDados() {
+  for (const { id, input } of camposOperacao) {
+    input.value = estado.operacao[id] ?? '';
+    marcarErro(input, '');
+  }
+}
+
+camposOperacao.forEach(({ id, tipo, input }, i) => {
+  input.addEventListener('input', () => {
+    if (input.value) estado.operacao[id] = input.value;
+    else delete estado.operacao[id];
+    salvar();
+    marcarErro(input, '');
+  });
+  if (tipo === 'reais') {
+    // Sem máscara ao digitar (o cursor pula no Android): formata só ao sair do campo.
+    input.addEventListener('change', () => {
+      const n = lerReais(input.value);
+      if (n === null) return;
+      const formatado = formatarValor(n);
+      if (formatado.length > input.maxLength) return; // não estourar o limite que o armazenamento aceita
+      input.value = formatado;
+      estado.operacao[id] = formatado;
+      salvar();
+    });
+  }
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || i === camposOperacao.length - 1) return;
+    e.preventDefault(); // o Retorno do teclado passa ao próximo campo; só o último envia
+    camposOperacao[i + 1].input.focus();
+  });
+});
+
+$('form-dados').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const erros = errosOperacao(estado.operacao);
+  for (const { id, input } of camposOperacao) marcarErro(input, erros[id] ?? '');
+  const primeiro = camposOperacao.find(({ id }) => erros[id]);
+  if (primeiro) return primeiro.input.focus();
+  mostrar('transicao');
+});
+
+$('btn-dados-voltar').addEventListener('click', () => mostrar('inicio'));
+
+// ---------- Transição ----------
+
+function renderTransicao() {
+  const ideal = { L: 10, V: 10, O: 10 };
+  $('t-triangulo').innerHTML = svgTriangulo(layoutTriangulo(ideal), ideal, 'svg-ideal');
+}
+
+$('btn-transicao-voltar').addEventListener('click', () => mostrar('dados'));
+
+$('btn-iniciar-perguntas').addEventListener('click', () => mostrar('pergunta'));
 
 // ---------- Pergunta ----------
 
@@ -112,19 +181,21 @@ function renderPergunta() {
   $('p-titulo').textContent = q.titulo;
   $('p-texto').textContent = q.texto;
   for (const r of document.querySelectorAll('input[name="resp"]')) r.checked = r.value === estado.respostas[q.id];
-  $('p-seSim').textContent = q.seSim;
+  $('p-seSim').textContent = q.rotuloComplemento;
   $('p-complemento').value = estado.complementos[q.id] ?? '';
+  marcarErro($('p-complemento'), '');
   atualizarPergunta();
 }
 
 function atualizarPergunta() {
-  $('p-extra').hidden = estado.respostas[perguntaAtual().id] !== 'sim';
-  $('btn-avancar').disabled = !podeAvancar(estado);
+  $('p-extra').hidden = !pedeComplemento(estado.respostas[perguntaAtual().id]);
+  $('btn-avancar').disabled = pendencia(estado) === 'resposta';
   $('btn-avancar').textContent = estado.indice === ULTIMA ? 'Ver resultado' : 'Avançar →';
 }
 
 $('p-opcoes').addEventListener('change', (e) => {
   estado.respostas[perguntaAtual().id] = e.target.value;
+  if (!pedeComplemento(e.target.value)) marcarErro($('p-complemento'), '');
   salvar();
   atualizarPergunta();
 });
@@ -134,17 +205,26 @@ $('p-complemento').addEventListener('input', (e) => {
   if (e.target.value) estado.complementos[id] = e.target.value;
   else delete estado.complementos[id];
   salvar();
+  marcarErro(e.target, '');
 });
 
 $('btn-voltar').addEventListener('click', () => {
-  if (estado.indice === 0) return mostrar('inicio');
+  if (estado.indice === 0) return mostrar('transicao');
   estado.indice -= 1;
   mostrar('pergunta');
 });
 
+// Cobre o clique em Avançar e o Enter no campo.
 $('form-pergunta').addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!podeAvancar(estado)) return;
+  const falta = pendencia(estado);
+  if (falta === 'complemento') {
+    const campo = $('p-complemento');
+    marcarErro(campo, 'Preencha este campo para avançar.');
+    campo.focus();
+    return;
+  }
+  if (falta) return;
   if (estado.indice === ULTIMA) return mostrar('resultado');
   estado.indice += 1;
   mostrar('pergunta');
@@ -155,14 +235,14 @@ $('form-pergunta').addEventListener('submit', (e) => {
 const f2 = (n) => n.toFixed(2);
 
 // Só números e textos fixos entram na string, então innerHTML é seguro.
-function svgTriangulo(l, notas) {
+function svgTriangulo(l, notas, idBase = 'svg') {
   const pts = (lista) => lista.map((p) => `${f2(p.x)},${f2(p.y)}`).join(' ');
   const circulo = (p, r, attrs) => `<circle cx="${f2(p.x)}" cy="${f2(p.y)}" r="${r}" ${attrs}/>`;
   const texto = (p, classe, conteudo, attrs = '') => `<text class="${classe}" x="${f2(p.x)}" y="${f2(p.y)}" dy=".35em" ${attrs}>${conteudo}</text>`;
   const desc = `${PILARES.map((p) => `${p.nome} ${notas[p.id]} de 10`).join(', ')}. Zero fica na ponta, dez no centro (Equilíbrio Ideal).`;
 
-  return `<svg viewBox="${l.viewBox}" role="img" aria-labelledby="svg-titulo svg-desc">
-<title id="svg-titulo">Triângulo LVO</title><desc id="svg-desc">${desc}</desc>
+  return `<svg viewBox="${l.viewBox}" role="img" aria-labelledby="${idBase}-titulo ${idBase}-desc">
+<title id="${idBase}-titulo">Triângulo LVO</title><desc id="${idBase}-desc">${desc}</desc>
 <polygon class="tri-externo" points="${pts(l.externo)}"/>
 ${l.guias.map((g) => `<line class="tri-guia" x1="${f2(g.de.x)}" y1="${f2(g.de.y)}" x2="${f2(g.ate.x)}" y2="${f2(g.ate.y)}"/>`).join('')}
 ${circulo(l.centro, l.halo.r, `class="${l.halo.destaque ? 'halo halo-eq' : 'halo'}"`)}
@@ -206,13 +286,23 @@ function renderResultado() {
     return item;
   }));
 
+  const dados = resumoOperacao(estado.operacao);
+  const dlOperacao = h('dl');
+  for (const { rotulo, valor } of dados) {
+    const dt = h('dt');
+    dt.append(h('strong', undefined, rotulo));
+    dlOperacao.append(dt, h('dd', undefined, valor));
+  }
+  $('r-operacao').hidden = dados.length === 0;
+  $('r-operacao').replaceChildren(h('h2', 'sec-titulo', 'Dados da operação'), dlOperacao);
+
   const resumo = resumoComplementos(estado.respostas, estado.complementos);
   $('r-complementos').hidden = resumo.length === 0;
   $('r-complementos').replaceChildren(h('h2', 'sec-titulo', 'Suas respostas complementares'), ...resumo.map((grupo) => {
     const dl = h('dl');
     for (const item of grupo.itens) {
       const dt = h('dt');
-      dt.append(h('strong', undefined, item.titulo), h('small', undefined, item.seSim));
+      dt.append(h('strong', undefined, item.titulo), h('small', undefined, item.rotuloComplemento));
       dl.append(dt, h('dd', undefined, item.resposta));
     }
     const bloco = h('section');
@@ -240,6 +330,7 @@ function aviso(mensagem) {
 $('btn-compartilhar').addEventListener('click', async () => {
   const texto = textoCompartilhar({
     restaurante: estado.restaurante,
+    operacao: estado.operacao,
     respostas: estado.respostas,
     complementos: estado.complementos,
     url: location.origin + location.pathname,
@@ -266,7 +357,7 @@ $('btn-compartilhar').addEventListener('click', async () => {
 
 $('btn-refazer').addEventListener('click', () => {
   if (!confirm('Apagar as respostas e começar de novo?')) return;
-  estado = { ...estadoInicial(), restaurante: estado.restaurante };
+  estado = { ...estadoInicial(), restaurante: estado.restaurante, operacao: estado.operacao };
   mostrar('inicio');
 });
 
